@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Platform igra s facom i pokretnom lopticom</title>
+  <style>
+    html,body{height:100%;margin:0;background:#1122;font-family:Arial,Helvetica,sans-serif}
+    #game{display:block;margin:20px auto;background:#7ec850;box-shadow:0 6px 18px rgba(0,0,0,0.25)}
+    .ui{width:800px;margin:0 auto;text-align:left;color:#fff}
+    .hud{display:flex;justify-content:space-between;padding:6px 10px;background:rgba(0,0,0,0.35);border-radius:6px}
+    .hint{font-size:13px;opacity:0.9}
+    .controls{font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="ui">
+    <div class="hud">
+      <div>Rezultat: <span id="score">0</span></div>
+      <div class="hint">Sakupljaj lopticu — ona skače i kreće se!</div>
+      <div class="controls">Kontrole: ← → ili A/D = kretanje, Space = skok</div>
+    </div>
+    <canvas id="game" width="800" height="450"></canvas>
+  </div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+let score = 0;
+const gravity = 0.8;
+
+// Igrač
+const player = {
+  x: 60, y: H - 120, w: 34, h: 48,
+  vx: 0, vy: 0,
+  speed: 5,
+  jumpPower: 14,
+  onGround: false,
+  color: '#283593'
+};
+const playerStart = {x: player.x, y: player.y};
+
+// Platforme
+const platforms = [
+  {x:0, y:H-20, w:W, h:20},
+  {x:120, y:H-120, w:140, h:16},
+  {x:320, y:H-200, w:120, h:16},
+  {x:520, y:H-140, w:160, h:16},
+  {x:220, y:H-300, w:90, h:16}
+];
+
+// Loptica
+let ball = {
+  x: 100, y: 100, r: 12,
+  vx: 2.5, vy: 0,
+  dir: 1,
+  color: '#ff9800',
+  collected: false
+};
+
+// Kontrole
+const keys = {left:false,right:false,jump:false};
+window.addEventListener('keydown', e => {
+  if(e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+  if(e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+  if(e.code === 'Space') keys.jump = true;
+});
+window.addEventListener('keyup', e => {
+  if(e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+  if(e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+  if(e.code === 'Space') keys.jump = false;
+});
+
+// Funkcija za nasumičnu poziciju loptice
+function placeBallRandom(){
+  ball.x = 100 + Math.random() * (W - 200);
+  ball.y = 50 + Math.random() * (H/2);
+  ball.vx = 2 + Math.random() * 2;
+  ball.vy = 0;
+  ball.dir = Math.random() < 0.5 ? 1 : -1;
+  ball.color = ['#ff9800','#ffeb3b','#4caf50','#2196f3','#e91e63'][Math.floor(Math.random()*5)];
+  ball.collected = false;
+}
+
+// Reset pozicija igrača
+function resetPositions(){
+  player.x = playerStart.x;
+  player.y = playerStart.y;
+  player.vx = 0;
+  player.vy = 0;
+  player.onGround = false;
+  placeBallRandom();
+}
+
+// Kolizija
+function rectVsRect(a,b){
+  return !(a.x + a.w < b.x || a.x > b.x + b.w || a.y + a.h < b.y || a.y > b.y + b.h);
+}
+
+function update(){
+  // 🔹 Igrač
+  if(keys.left) player.vx = -player.speed;
+  else if(keys.right) player.vx = player.speed;
+  else player.vx = 0;
+
+  if(keys.jump && player.onGround){
+    player.vy = -player.jumpPower;
+    player.onGround = false;
+  }
+
+  player.vy += gravity;
+  player.x += player.vx;
+  player.y += player.vy;
+
+  // Ograničenja
+  if(player.x < 0) player.x = 0;
+  if(player.x + player.w > W) player.x = W - player.w;
+
+  // Platforme
+  player.onGround = false;
+  for(let p of platforms){
+    const platRect = {x:p.x, y:p.y, w:p.w, h:p.h};
+    const playerRect = {x:player.x, y:player.y, w:player.w, h:player.h};
+    if(rectVsRect(playerRect, platRect)){
+      if(player.vy >= 0 && player.y + player.h - player.vy <= p.y + 5){
+        player.y = p.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+      }
+    }
+  }
+
+  // Ako padne
+  if(player.y > H + 200) resetPositions();
+
+  // 🔹 Loptica – gravitacija + odbijanje
+  ball.vy += gravity * 0.6;
+  ball.x += ball.vx * ball.dir;
+  ball.y += ball.vy;
+
+  // Sudari s rubovima
+  if(ball.x - ball.r < 0){ ball.x = ball.r; ball.dir *= -1; }
+  if(ball.x + ball.r > W){ ball.x = W - ball.r; ball.dir *= -1; }
+
+  // Sudar s platformama
+  for(let p of platforms){
+    if(ball.x + ball.r > p.x && ball.x - ball.r < p.x + p.w &&
+       ball.y + ball.r > p.y && ball.y - ball.r < p.y + p.h){
+      if(ball.vy > 0 && ball.y < p.y){
+        ball.y = p.y - ball.r;
+        ball.vy *= -0.7;
+      }
+    }
+  }
+
+  // Tlo
+  if(ball.y + ball.r > H - 20){
+    ball.y = H - 20 - ball.r;
+    ball.vy *= -0.7;
+  }
+
+  // Sudar s igračem
+  const dx = (player.x + player.w/2) - ball.x;
+  const dy = (player.y + player.h/2) - ball.y;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  if(dist < ball.r + Math.max(player.w, player.h)/3 && !ball.collected){
+    ball.collected = true;
+    score++;
+    document.getElementById('score').textContent = score;
+    setTimeout(()=>{ resetPositions(); }, 250);
+  }
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  // Platforme
+  ctx.fillStyle = '#6d4c41';
+  for(let p of platforms){
+    ctx.fillRect(p.x,p.y,p.w,p.h);
+  }
+
+  // Loptica
+  if(!ball.collected){
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+    ctx.fillStyle = ball.color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.stroke();
+  }
+
+  // 🔹 Igrač s facom
+  ctx.fillStyle = player.color;
+  ctx.fillRect(player.x, player.y, player.w, player.h); // tijelo
+
+  // glava
+  ctx.fillStyle = '#ffeb3b';
+  ctx.fillRect(player.x + 6, player.y - 10, player.w - 12, 12);
+  // oči
+  ctx.fillStyle = '#000';
+  ctx.fillRect(player.x + 10, player.y - 8, 4, 4);
+  ctx.fillRect(player.x + 20, player.y - 8, 4, 4);
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// Start
+resetPositions();
+loop();
+</script>
+</body>
+</html>
+
+
+
